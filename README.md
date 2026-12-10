@@ -89,8 +89,13 @@ SDP_lift_and_project/
 │       └── tables/                 LaTeX tables and summary CSVs
 │
 ├── tests/                    pytest test suite
-│   ├── test_graphs.py        graph I/O and clique cover tests
-│   └── test_sdp_lifting.py   LP parsing, M+ lifting, SDPModel export tests
+│   ├── fixtures/             frozen inputs: hand-typed LPs and graphs/ (copies
+│   │                           of testGraphs, independent of data/)
+│   ├── test_graphs_io.py     DIMACS I/O and the Algorithm 1 clique cover
+│   ├── test_linear_formulations.py  nodal coefficients and the QSTABC cover
+│   ├── test_sdp_lifting.py   LP parsing, lifting conventions, SDPModel exports
+│   └── test_graph_bounds.py  N(K), M(K,K), theta, theta+ vs independent builds
+│                               (Gurobi LP + MOSEK SDP, random directions)
 │
 ├── scripts/                  entry-point scripts (run from this directory)
 │   ├── parameters.py         single configuration file

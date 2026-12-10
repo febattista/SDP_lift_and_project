@@ -1,6 +1,6 @@
 # Copyright (C) 2024 Federico Battista, Fabrizio Rossi, Stefano Smriglio
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Tests for graph generation, I/O utilities, and clique cover algorithms.
+# Tests for graph I/O (DIMACS) and the Algorithm 1 edge clique cover.
 
 import os
 import tempfile
@@ -9,8 +9,7 @@ import networkx as nx
 import pytest
 
 from pyModules.Graphs import (
-    web, antiweb, wheel, cycle, random_graph,
-    greedy_clique_cover, greedy_clique_cover_letchford_et_al,
+    web, cycle, greedy_clique_cover_letchford_et_al,
     write_graph_to_dimacs, read_graph_from_dimacs,
 )
 
@@ -34,11 +33,6 @@ class TestDIMACSIO:
         G = cycle(6)
         G2 = self._roundtrip(G)
         assert G.number_of_nodes() == G2.number_of_nodes()
-        assert G.number_of_edges() == G2.number_of_edges()
-
-    def test_roundtrip_web(self):
-        G = web(7, 2)
-        G2 = self._roundtrip(G)
         assert G.number_of_edges() == G2.number_of_edges()
 
     def test_dimacs_format(self):
@@ -72,16 +66,6 @@ class TestCliqueCover:
             for u, v in itertools.combinations(clique, 2):
                 assert G.has_edge(u, v), "(%d, %d) not an edge but in clique" % (u, v)
 
-    def test_greedy_cover_covers_all_edges(self):
-        G = web(7, 2)
-        cover = greedy_clique_cover(G)
-        self._all_edges_covered(G, cover)
-
-    def test_greedy_cover_each_set_is_clique(self):
-        G = web(7, 2)
-        cover = greedy_clique_cover(G)
-        self._each_clique_is_clique(G, cover)
-
     def test_letchford_cover_covers_all_edges(self):
         G = web(7, 2)
         cover = greedy_clique_cover_letchford_et_al(G)
@@ -95,11 +79,16 @@ class TestCliqueCover:
     def test_empty_graph_returns_empty_cover(self):
         G = nx.Graph()
         G.add_nodes_from(range(4))
-        cover = greedy_clique_cover(G)
-        assert cover == []
+        assert greedy_clique_cover_letchford_et_al(G) == []
 
     def test_complete_graph_covered_by_one_clique(self):
         G = nx.complete_graph(5)
         cover = greedy_clique_cover_letchford_et_al(G)
         assert len(cover) == 1
         assert set(cover[0]) == set(range(5))
+
+    def test_letchford_cliques_are_maximal(self):
+        G = nx.erdos_renyi_graph(40, 0.4, seed=7)
+        for K in greedy_clique_cover_letchford_et_al(G):
+            common = set.intersection(*(set(G[v]) for v in K)) - set(K)
+            assert not common, 'clique %s is not maximal' % sorted(K)

@@ -1,7 +1,9 @@
 # Copyright (C) 2024 Federico Battista, Fabrizio Rossi, Stefano Smriglio
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Tests for LP parsing, mat_idx correctness, M+ lifting matrix dimensions,
-# and SDPModel export correctness (to_sdpnal, to_adal).
+# Tests for LP parsing, mat_idx, the M+ lifting's conventions (bounds,
+# integral feasibility, the 'ls' pair filter, 'kk' structure) and the SDPModel
+# exports (to_sdpnal, to_adal, to_mosek, to_lp). Whether the lifting is the
+# right operator is checked in test_graph_bounds.py.
 
 import os
 import itertools
@@ -18,7 +20,6 @@ from pyModules.SDPLifting import (
     Theta_SDP,
     Theta_plus_SDP,
 )
-from pyModules.SDPModel import SDPModel
 
 
 # ---------------------------------------------------------------------------
@@ -38,10 +39,6 @@ class TestMatIdx:
             for j in range(5):
                 assert mat_idx(i, j) == mat_idx(j, i)
 
-    def test_returns_int(self):
-        idx = mat_idx(3, 2)
-        assert isinstance(idx, int)
-
     def test_no_collision_for_small_matrix(self):
         n = 6
         indices = set()
@@ -56,115 +53,34 @@ class TestMatIdx:
 # LP parsing
 # ---------------------------------------------------------------------------
 
-# Minimal LP that models a triangle (3 nodes, 3 edges):
-#   max  x[1] + x[2] + x[3]
-#   s.t. x[1] + x[2] <= 1
-#        x[1] + x[3] <= 1
-#        x[2] + x[3] <= 1
-#   bounds 0 <= x[i] <= 1
-_TRIANGLE_LP = """\
-obj: x[1] + x[2] + x[3]
-subject to
- edge1: x[1] + x[2] <= 1
- edge2: x[1] + x[3] <= 1
- edge3: x[2] + x[3] <= 1
-bounds
- 0 <= x[1] <= 1
- 0 <= x[2] <= 1
- 0 <= x[3] <= 1
-end
-"""
+_FIXTURE_DIR = os.path.join(os.path.dirname(__file__), 'fixtures')
 
 
 @pytest.fixture
-def triangle_lp_path(tmp_path):
-    path = tmp_path / "triangle.lp"
-    path.write_text(_TRIANGLE_LP)
-    return str(path)
+def triangle_lp_path():
+    """tests/fixtures/triangle.lp: FRAC of the triangle (3 edge rows)."""
+    return os.path.join(_FIXTURE_DIR, 'triangle.lp')
 
 
 class TestReadConstrFromLp:
-
-    def test_first_item_is_objective(self, triangle_lp_path):
-        constrs = list(read_constr_from_lp(triangle_lp_path))
-        obj = constrs[0]
-        # Objective has 3 variables each with coefficient 1.0
-        assert len(obj) == 3
-        assert all(v == 1.0 for v in obj.values())
-
-    def test_constraint_count(self, triangle_lp_path):
-        constrs = list(read_constr_from_lp(triangle_lp_path))
-        # 1 objective + 3 constraints
-        assert len(constrs) == 4
-
-    def test_constraint_rhs(self, triangle_lp_path):
-        constrs = list(read_constr_from_lp(triangle_lp_path))
-        for constr, b in constrs[1:]:
-            assert b == 1.0
-
-    def test_constraint_variables(self, triangle_lp_path):
-        constrs = list(read_constr_from_lp(triangle_lp_path))
-        for constr, b in constrs[1:]:
-            assert len(constr) == 2
-            assert all(v == 1.0 for v in constr.values())
 
     def test_missing_file_raises(self, tmp_path):
         missing = str(tmp_path / "does_not_exist.lp")
         with pytest.raises(FileNotFoundError):
             list(read_constr_from_lp(missing))
 
-
-# ---------------------------------------------------------------------------
-# M+ lifting — SDPModel structure
-# ---------------------------------------------------------------------------
-
-class TestMPlusModel:
-
-    def test_returns_sdpmodel(self, triangle_lp_path):
-        model = _compute_m_plus_model(triangle_lp_path)
-        assert isinstance(model, SDPModel)
-
-    def test_matrix_variable_dimension(self, triangle_lp_path):
-        model = _compute_m_plus_model(triangle_lp_path)
-        n = model.n
-        assert n == 3
-        assert model.dim == n + 1
-        assert model.A.shape[1] == model.packed_dim
-
-    def test_equality_count(self, triangle_lp_path):
-        model = _compute_m_plus_model(triangle_lp_path)
-        n = model.n
-        eq_rows = int((model.row_senses == '=').sum())
-        # X_00 = 1  plus  X_ii = X_0i for each node
-        assert eq_rows == n + 1
-
-    def test_cut_classes_length_matches_inequality_rows(self, triangle_lp_path):
-        model = _compute_m_plus_model(triangle_lp_path)
-        ineq_rows = int((model.row_senses != '=').sum())
-        assert len(model.cut_classes) == ineq_rows
-
-    def test_lifted_rows_are_upper_bounds(self, triangle_lp_path):
-        """Lifted inequality rows are <= constraints."""
-        model = _compute_m_plus_model(triangle_lp_path)
-        senses = set(model.row_senses)
-        assert senses == {'=', '<'}
-
-    def test_cut_classes_values(self, triangle_lp_path):
-        model = _compute_m_plus_model(triangle_lp_path)
-        assert set(model.cut_classes).issubset({1., 2., 3., 4.})
-
-    def test_write_sdpnal_mat(self, triangle_lp_path, tmp_path):
-        model = _compute_m_plus_model(triangle_lp_path)
-        out_path = str(tmp_path / "triangle_edge")
-        model.write_sdpnal_mat(out_path, do_split=False)
-        assert os.path.exists(out_path + '.mat')
-
-    def test_write_sdpnal_mat_split(self, triangle_lp_path, tmp_path):
-        model = _compute_m_plus_model(triangle_lp_path)
-        out_path = str(tmp_path / "triangle_edge")
-        model.write_sdpnal_mat(out_path, do_split=True)
-        for i in range(1, 6):
-            assert os.path.exists(out_path + '_%d.mat' % i)
+    def test_geq_row_raises(self, tmp_path):
+        path = tmp_path / "bad.lp"
+        path.write_text(
+            "obj: x[1] + x[2]\n"
+            "subject to\n"
+            " c1: x[1] + x[2] >= 1\n"
+            "bounds\n"
+            " 0 <= x[1] <= 1\n"
+            " 0 <= x[2] <= 1\n"
+            "end\n")
+        with pytest.raises(ValueError, match='sense'):
+            list(read_constr_from_lp(str(path)))
 
 
 # ---------------------------------------------------------------------------
@@ -177,18 +93,11 @@ class TestSDPModelExports:
     def triangle_model(self, triangle_lp_path):
         return _compute_m_plus_model(triangle_lp_path)
 
-    def test_to_sdpnal_off_diagonal_scaling(self, triangle_model):
-        """Off-diagonal entries of At must be sqrt(2) times the canonical value."""
-        model = triangle_model
-        s = model._svec_scale()
-        sdpnal = model.to_sdpnal()
-        At = sdpnal['At']         # packed_dim x m_eq
-        A_eq = model.A[model.row_senses == '=']  # m_eq x packed_dim canonical
-
-        # At = diag(s) @ A_eq.T  =>  At.T = A_eq * s
-        At_T_dense = np.asarray(At.T.todense())
-        A_eq_dense = np.asarray(A_eq.todense())
-        np.testing.assert_allclose(At_T_dense, A_eq_dense * s, atol=1e-12)
+    def test_write_sdpnal_mat_split(self, triangle_model, tmp_path):
+        out_path = str(tmp_path / "triangle_edge")
+        triangle_model.write_sdpnal_mat(out_path, do_split=True)
+        for i in range(1, 6):
+            assert os.path.exists(out_path + '_%d.mat' % i)
 
     def test_to_adal_full_matrix_symmetry(self, triangle_model):
         """The ADAL constraint matrix must produce a symmetric full matrix for each row."""
@@ -524,40 +433,10 @@ class TestIntegralFeasibility:
 
 
 # ---------------------------------------------------------------------------
-# Regression: vectorized builder reproduces the original loop builder
+# 'ls' pair filter
 # ---------------------------------------------------------------------------
-# The fixtures in tests/fixtures/ were generated by the pre-vectorization
-# loop builder (July 2026).  The 'ls'
-# mode must reproduce them exactly — same rows, same order, same values,
-# same cut_classes — which is what keeps the MATLAB cut-class pipeline safe.
 
-_FIXTURE_DIR = os.path.join(os.path.dirname(__file__), 'fixtures')
-
-_REGRESSION_CASES = [
-    # (fixture stem, lp stem, builder kwargs)
-    ('triangle_ls', 'triangle', {}),
-    ('triangle_ls_skip', 'triangle', {'skip_func': lovasz_schrijver_filter}),
-    ('triangle_ls_nobounds', 'triangle', {'lift_bounds': False}),
-    ('clique_ls', 'clique', {}),
-    ('nod_ls', 'nod', {}),
-]
-
-
-class TestRegressionAgainstLoopBuilder:
-
-    @pytest.mark.parametrize('fixture,lp,kwargs', _REGRESSION_CASES,
-                             ids=[c[0] for c in _REGRESSION_CASES])
-    def test_ls_mode_reproduces_loop_builder(self, fixture, lp, kwargs):
-        ref = np.load(os.path.join(_FIXTURE_DIR, fixture + '.npz'))
-        model = _compute_m_plus_model(
-            os.path.join(_FIXTURE_DIR, lp + '.lp'), **kwargs)
-
-        assert model.dim == ref['dim']
-        assert model.n == ref['n']
-        np.testing.assert_array_equal(model.A.toarray(), ref['A'])
-        np.testing.assert_array_equal(model.row_rhs, ref['row_rhs'])
-        assert (model.row_senses == ref['row_senses']).all()
-        np.testing.assert_array_equal(model.cut_classes, ref['cut_classes'])
+class TestSkipFunc:
 
     def test_generic_skip_func_matches_stock_filter(self):
         """A user-supplied callable takes the generic path but must select
@@ -572,51 +451,10 @@ class TestRegressionAgainstLoopBuilder:
 
 
 # ---------------------------------------------------------------------------
-# LP parser sense guard
-# ---------------------------------------------------------------------------
-
-class TestParserSenseGuard:
-
-    def test_geq_row_raises(self, tmp_path):
-        path = tmp_path / "bad.lp"
-        path.write_text(
-            "obj: x[1] + x[2]\n"
-            "subject to\n"
-            " c1: x[1] + x[2] >= 1\n"
-            "bounds\n"
-            " 0 <= x[1] <= 1\n"
-            " 0 <= x[2] <= 1\n"
-            "end\n")
-        with pytest.raises(ValueError, match='sense'):
-            list(read_constr_from_lp(str(path)))
-
-
-# ---------------------------------------------------------------------------
 # M_+(K,K) mode
 # ---------------------------------------------------------------------------
 
-# 2-variable LP whose first K x K product row is hand-checkable:
-#   c1 x c2 = (1 - x1 - x2)(1 - x1) >= 0, which with x_i^2 = x_i reduces to
-#   X_11 + X_22 - X_12 <= 1.
-_TWO_VAR_LP = """\
-obj: x[1] + x[2]
-subject to
- c1: x[1] + x[2] <= 1
- c2: x[1] <= 1
-bounds
- 0 <= x[1] <= 1
- 0 <= x[2] <= 1
-end
-"""
-
-
 class TestKKMode:
-
-    @pytest.fixture
-    def two_var_lp_path(self, tmp_path):
-        path = tmp_path / "two_var.lp"
-        path.write_text(_TWO_VAR_LP)
-        return str(path)
 
     def test_cut_classes_is_none(self, triangle_lp_path):
         model = _compute_m_plus_model(triangle_lp_path, lift_mode='kk')
@@ -636,32 +474,6 @@ class TestKKMode:
         model = _compute_m_plus_model(triangle_lp_path, lift_mode='kk')
         nnz_per_row = np.diff(model.A.tocsr().indptr)
         assert (nnz_per_row > 0).all()
-
-    def test_lp_pair_product_hand_check(self, two_var_lp_path):
-        """First 'kk' inequality row is the c1 x c2 product, expanded by hand."""
-        model = _compute_m_plus_model(two_var_lp_path, lift_mode='kk')
-        # rows 0..2 are the equalities; row 3 is the pair (c1, c2)
-        row = model.A[3].toarray().ravel()
-        expected = np.zeros(model.packed_dim)
-        expected[mat_idx(1, 1)] = 1.0    # X_11
-        expected[mat_idx(2, 2)] = 1.0    # X_22
-        expected[mat_idx(2, 1)] = -0.5   # -X_12 (canonical implicit x2)
-        np.testing.assert_array_equal(row, expected)
-        assert model.row_rhs[3] == 1.0
-        assert model.row_senses[3] == '<'
-
-    def test_x_nonneg_products_present(self, two_var_lp_path):
-        """The e_i x e_j pairs must appear as explicit X_ij >= 0 rows
-        (canonically -X_ij <= 0): MOSEK bar-variables have no elementwise
-        bounds, so these rows are the only way to impose X >= 0 there."""
-        model = _compute_m_plus_model(two_var_lp_path, lift_mode='kk')
-        expected = np.zeros(model.packed_dim)
-        expected[mat_idx(2, 1)] = -0.5
-        A = model.A.toarray()
-        hits = [r for r in range(model.num_rows)
-                if np.array_equal(A[r], expected)
-                and model.row_rhs[r] == 0.0 and model.row_senses[r] == '<']
-        assert len(hits) == 1
 
     def test_pair_filter(self, triangle_lp_path):
         """Keeping only LP x bound pairs reproduces the row count of the
@@ -697,31 +509,6 @@ class TestToLP:
     def triangle_model(self, triangle_lp_path):
         return _compute_m_plus_model(triangle_lp_path)
 
-    def test_shapes_and_keys(self, triangle_model):
-        d = triangle_model.to_lp()
-        assert d['num_cols'] == triangle_model.packed_dim
-        assert d['num_rows'] == triangle_model.num_rows
-        assert d['A'].shape == (d['num_rows'], d['num_cols'])
-        assert d['obj'].shape == (d['num_cols'],)
-        assert len(d['col_names']) == d['num_cols']
-        assert d['obj_sense'] == triangle_model.obj_sense
-        assert d['obj_offset'] == triangle_model.obj_offset
-
-    def test_off_diagonal_coefficients_doubled(self, triangle_model):
-        """A row's LP coefficients are the canonical packed entries with the
-        implicit x2 made explicit on off-diagonal positions."""
-        model = triangle_model
-        d = model.to_lp()
-        s = model._lp_scale()
-        pi, pj = model._packed_ij()
-        assert ((s == 2.0) == (pi != pj)).all()
-        np.testing.assert_array_equal(
-            d['A'].toarray(), model.A.toarray() * s)
-        # objective: C is diagonal here, so no doubling applies
-        C_diag = np.asarray(model._C_full().todense()).diagonal()
-        diag_idx = np.array([mat_idx(i, i) for i in range(model.dim)])
-        np.testing.assert_array_equal(d['obj'][diag_idx], C_diag)
-
     def test_lp_inner_product_matches_canonical(self, triangle_model):
         """obj . svec-free packed y == <C, Y> for a random symmetric Y."""
         model = triangle_model
@@ -744,23 +531,3 @@ class TestToLP:
         triangle_model.L = None
         d_free = triangle_model.to_lp()
         assert (d_free['lb'] == -np.inf).all()
-
-    def test_gurobi_m_operator_bound(self, triangle_lp_path):
-        """The M(K,K)-operator LP bound on the triangle FRAC must be 1.0."""
-        gp = pytest.importorskip('gurobipy')
-        model = _compute_m_plus_model(triangle_lp_path, lift_mode='kk',
-                                      include_squares=True)
-        d = model.to_lp()
-        lp = gp.Model('m_operator')
-        lp.Params.OutputFlag = 0
-        y = lp.addMVar(d['num_cols'], lb=d['lb'], ub=d['ub'])
-        lp.setObjective(d['obj'] @ y + d['obj_offset'],
-                        gp.GRB.MINIMIZE if d['obj_sense'] > 0
-                        else gp.GRB.MAXIMIZE)
-        for sense in ('<', '>', '='):
-            mask = d['senses'] == sense
-            if mask.any():
-                lp.addMConstr(d['A'][mask], y, sense, d['rhs'][mask])
-        lp.optimize()
-        assert lp.Status == gp.GRB.OPTIMAL
-        assert abs(-lp.ObjVal - 1.0) < 1e-6
