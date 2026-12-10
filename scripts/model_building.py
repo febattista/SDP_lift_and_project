@@ -13,7 +13,6 @@ from parameters import (
     MAKE_COEFFICIENTS, MAKE_LP_FORMULATION, MAKE_SDP_MODELS, MAKE_TH_PLUS_MODELS,
     DO_SPLIT, ADMM_SOLVER_THREADS, SDP_LIFTING_STEP, LIFT_MODE,
     ADMM_SOLVER_TOL, ADMM_SOLVER_MAX_ITER, ADMM_SOLVER_TIMELIMIT, ADMM_SOLVER_DEBUG,
-    USE_CLIQUE_COVER_FROM_LETCHFORD_ET_AL,
 )
 
 # Set thread count before importing ADMMsolver (transitively imported by LinearFormulations)
@@ -122,8 +121,7 @@ for d in datasets:
                     NOD(G, graphname + '_nod_theta', theta, lp_dir)
                     NOD(G, graphname + '_nod_alpha', alpha, lp_dir)
 
-                    QSTABC(G, graphname + '_cov', dir_path=lp_dir,
-                           use_letchford=USE_CLIQUE_COVER_FROM_LETCHFORD_ET_AL)
+                    QSTABC(G, graphname + '_cov', dir_path=lp_dir)
                     FRAC(G, graphname + '_edge', dir_path=lp_dir)
 
     # ------------------------------------------------------------------

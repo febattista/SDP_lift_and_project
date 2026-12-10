@@ -1,6 +1,7 @@
 # Copyright (C) 2024 Federico Battista, Fabrizio Rossi, Stefano Smriglio
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Tests for nodal coefficient computation, caching and validation."""
+"""Tests for nodal coefficient computation, caching and validation,
+and for the QSTABC clique cover."""
 
 import json
 import os
@@ -71,3 +72,23 @@ class TestCoefficientCaches:
         # each N(v) is edgeless on 2 nodes: theta = 2 exactly — this is the
         # integral case the safe-bound/rounding fix must get right
         assert theta == {v: 2.0 for v in range(5)}
+
+
+
+class TestQSTABC:
+
+    def test_cover_is_algorithm1(self, tmp_path):
+        """QSTABC writes the Algorithm 1 (Letchford et al.) cover.
+
+        On the diamond (K4 minus edge {0, 3}) Algorithm 1 gives the two
+        maximal triangles, while the legacy greedy grows its second clique
+        in the residual graph and returns the bare edges {1,3}, {2,3}.
+        """
+        from pyModules.LinearFormulations import QSTABC
+        from pyModules.SDPLifting import read_constr_from_lp
+        G = nx.complete_graph(4)
+        G.remove_edge(0, 3)
+        QSTABC(G, 'd_cov', dir_path=str(tmp_path))
+        rows = {frozenset(c) for c, _ in
+                list(read_constr_from_lp(str(tmp_path / 'd_cov.lp')))[1:]}
+        assert rows == {frozenset({1, 2, 3}), frozenset({2, 3, 4})}

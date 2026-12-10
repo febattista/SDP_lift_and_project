@@ -83,17 +83,17 @@ def QSTAB(G, model_name, dir_path='', write_lp=True):
     return cov
 
 
-def QSTABC(G, model_name, dir_path='', write_lp=True, use_letchford=True):
-    """Build the clique cover LP relaxation (QSTABC) using a greedy cover.
+def QSTABC(G, model_name, dir_path='', write_lp=True):
+    """Build the clique cover LP relaxation QSTAB(G, C).
 
-    Parameters
-    ----------
-    use_letchford : bool
-        If True (default), use greedy_clique_cover_letchford_et_al (tighter
-        cover, slower). If False, use greedy_clique_cover (faster, looser).
+    C is the edge clique cover of Algorithm 1 in the MPC 2025 paper — the
+    greedy of Letchford et al., made of maximal cliques of G
+    (greedy_clique_cover_letchford_et_al). This is the only cover wired into
+    the pipeline; Graphs.greedy_clique_cover is legacy and must not be used
+    here.
     """
-    from pyModules.Graphs import greedy_clique_cover, greedy_clique_cover_letchford_et_al
-    cliques = greedy_clique_cover_letchford_et_al(G) if use_letchford else greedy_clique_cover(G)
+    from pyModules.Graphs import greedy_clique_cover_letchford_et_al
+    cliques = greedy_clique_cover_letchford_et_al(G)
     path = os.path.join(dir_path, model_name + '.lp')
     cov = gb.Model()
     x = cov.addVars([i+1 for i in G.nodes()], vtype=gb.GRB.BINARY, name='x', lb=0.0, ub=1.0)

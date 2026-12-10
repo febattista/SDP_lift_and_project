@@ -66,11 +66,18 @@ def random_perfect_graph(n, p, seed=1234):
 
 
 def greedy_clique_cover(G):
-    """Return a greedy clique cover as a list of node lists.
+    """LEGACY — not used by any formulation; do not wire it back in.
 
-    At each step the highest-degree node (in the remaining edge subgraph)
-    seeds a new clique, which is grown greedily through its neighbours.
-    Covered edges are removed from the working copy until no edges remain.
+    Kept only as a record of how the pre-September-2025 (small)DIMACS
+    *_cov.lp files were built. Its cliques are grown in the residual graph
+    of still-uncovered edges, so they are generally NOT maximal in G (on
+    keller4 1194 of 1834 rows were bare edges), which makes QSTAB(G, C)
+    far weaker than the paper's Algorithm 1. QSTABC uses
+    greedy_clique_cover_letchford_et_al exclusively.
+
+    Returns a list of node lists: at each step the highest-degree node (in
+    the remaining edge subgraph) seeds a new clique, grown greedily through
+    its neighbours; covered edges are removed until no edges remain.
     """
     Gcopy = G.copy()
     cliques = dict()
@@ -110,11 +117,13 @@ def find_maximal_clique(G, u, v, nodeweight):
 
 
 def greedy_clique_cover_letchford_et_al(inG):
-    """Return a clique cover using the heuristic of Letchford et al.
+    """Return the edge clique cover of Algorithm 1 (Letchford et al. greedy).
 
-    Iteratively selects the uncovered edge incident to the highest-weight
-    node, builds a maximal clique through that edge, marks all its edges
-    covered, and updates node weights accordingly.
+    The only cover used by the pipeline (QSTABC). Iteratively selects the
+    uncovered edge incident to the highest-weight node, builds a maximal
+    clique of G through that edge, marks all its edges covered, and updates
+    node weights (residual degrees) accordingly. Every returned clique is
+    maximal in G.
     """
     G = inG.copy()
 

@@ -51,11 +51,6 @@ MAKE_COEFFICIENTS = True
 # Create LP formulations?
 MAKE_LP_FORMULATION = True
 
-# Clique cover algorithm used in QSTABC:
-#   True  — greedy_clique_cover_letchford_et_al (tighter cover, slower)
-#   False — greedy_clique_cover (faster, looser cover)
-USE_CLIQUE_COVER_FROM_LETCHFORD_ET_AL = True
-
 # Create SDP models?
 MAKE_SDP_MODELS = True
 
