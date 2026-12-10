@@ -1,4 +1,5 @@
 \ LP format - for model browsing. Use MPS format to capture full model detail.
+\ Signature: 0xc7a0eaeb570eddeb
 Maximize
 obj:   x[1] + x[33] + x[98] + x[50] + x[68] + x[6] + x[103] + x[108] + x[107]
    + x[76] + x[130] + x[112] + x[49] + x[82] + x[147] + x[97] + x[137]
@@ -129,7 +130,7 @@ Subject To
    <= 10
  nod148: x[49] + x[69] + x[24] + x[3] + 8 x[148] + x[81] + x[46] + x[88]
    + x[73] + x[20] + x[54] <= 8
- nod28: x[108] + x[107] + x[48] + x[3] + 5 x[28] + x[59] + x[90] <= 5
+ nod28: x[108] + x[107] + x[48] + x[3] + 6 x[28] + x[59] + x[90] <= 6
  nod62: x[107] + x[97] + x[27] + x[3] + x[37] + 11 x[62] + x[10] + x[14]
    + x[88] + x[44] + x[118] + x[7] + x[74] + x[29] + x[20] + x[38] + x[125]
    <= 11
