@@ -68,8 +68,6 @@ for d in datasets:
         print("  [SKIP] No .stb graphs found in %s" % graph_dir)
         continue
 
-    os.makedirs(model_dir, exist_ok=True)
-
     # ------------------------------------------------------------------
     # PHASE 1: Coefficient computation (theta, alpha)
     # ------------------------------------------------------------------
@@ -106,6 +104,12 @@ for d in datasets:
                 if instance.name.lower().endswith('.stb'):
                     graphname = os.path.splitext(instance.name)[0]
                     print("  > %s" % graphname)
+                    # Without Phase 1, read the caches only: never compute here
+                    caches = [os.path.join(coeff_theta_dir, graphname + '_theta.json'),
+                              os.path.join(coeff_alpha_dir, graphname + '_alpha.json')]
+                    if not MAKE_COEFFICIENTS and not all(map(os.path.exists, caches)):
+                        print("    [SKIP] Coefficient cache not found (MAKE_COEFFICIENTS = False)")
+                        continue
                     G = read_graph_from_dimacs(os.path.join(graph_dir, instance.name))
 
                     theta = compute_theta(G, graphname,
@@ -131,6 +135,7 @@ for d in datasets:
     if not MAKE_SDP_MODELS:
         print("  [SKIP] MAKE_SDP_MODELS = False")
     else:
+        os.makedirs(model_dir, exist_ok=True)
         out_path = os.path.join(model_dir, 'models_%s.zip' % d.lower())
         if os.path.exists(out_path):
             print("  [SKIP] Archive already exists: %s" % out_path)

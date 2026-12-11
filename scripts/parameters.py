@@ -45,7 +45,8 @@ results_datasets = {k: v.replace('../data', results_dir, 1) for k, v in datasets
 # -----------------------------------------------------------------
 
 # Compute LP coefficients (theta, alpha)?
-# Set to False to skip and reuse existing .json cache files.
+# Set to False to skip and reuse existing .json cache files
+# (the LP formulation then skips graphs without them).
 MAKE_COEFFICIENTS = True
 
 # Create LP formulations?
